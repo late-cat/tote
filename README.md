@@ -22,6 +22,8 @@ The first build downloads the engine and its models (about 110 MB). macOS then a
 
 ## Use
 
+Opening Tote shows its settings. Close the window and it keeps running in the menu bar.
+
 | Action | Result |
 |---|---|
 | F5, or ⌃⌥D | Start; press again to finish |
@@ -69,6 +71,7 @@ Audio is never saved or sent. Recent dictations are kept in memory until Tote qu
 | `Sources/System.swift` | The F5 key, permissions, the focused text box, the clipboard |
 | `Sources/Corrections.swift`, `Chooser.swift` | Learned words, and choosing between them |
 | `Sources/Bar.swift` | The floating bar |
+| `Sources/Window.swift` | The settings window |
 
 `./build.sh` builds `dist/Tote.app`, and `./test.sh` runs the tests. To try recognition alone:
 

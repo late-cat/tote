@@ -77,6 +77,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
 
         AVCaptureDevice.requestAccess(for: .audio) { _ in }
+        NSApp.mainMenu = SettingsWindow.mainMenu()
+        // Show the window when the user opens Tote, but not when the Mac starts it at login.
+        let atLogin = NSAppleEventManager.shared().currentAppleEvent?.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue == keyAELaunchedAsLogInItem
+        if !atLogin { settings.show() }
         let lang = liveLang
         engine.queue.async { [engine] in
             do { try engine.model(lang) } catch { DispatchQueue.main.async { self.bar.message(error.localizedDescription, seconds: 10) } }
@@ -384,6 +388,34 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
+    // MARK: Window
+
+    private static let switches = [("Type while I talk", "live"), ("Stop by itself when I finish talking", "autoStop"),
+                                   ("Remove “um” and “uh”", "fillers"), ("Spoken commands: “scratch that”, “new line”", "commands"),
+                                   ("Learn from words I fix", "learn"), ("Use the mic (F5) key", "micKey")]
+
+    private lazy var settings = SettingsWindow(
+        options: Self.switches.map { title, key in
+            .init(title: title, isOn: { [prefs] in prefs.bool(forKey: key) }, toggle: { [weak self] in self?.flip(key) })
+        } + [.init(title: "Open at login", isOn: { SMAppService.mainApp.status == .enabled }, toggle: { [weak self] in self?.toggleLogin() })],
+        choices: Lang.allCases.map { ($0.title, $0.rawValue) } + [("Detect automatically", "auto")],
+        language: { [weak self] in self?.choice ?? "en" },
+        pick: { [weak self] in self?.setLanguage($0) },
+        status: { [prefs] in
+            AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
+                ? "Click in any text box, press \(prefs.bool(forKey: "micKey") ? "F5" : "⌃⌥D") and talk. Press it again to finish."
+                : "Tote needs the microphone. Turn it on in System Settings → Privacy & Security → Microphone."
+        },
+        openApps: { [weak self] in self?.openAccessibility() })
+
+    /// Opened from Applications or Spotlight while already running.
+    func applicationShouldHandleReopen(_ app: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        settings.show()
+        return false
+    }
+
+    @objc private func showSettings() { settings.show() }
+
     // MARK: Menu
 
     private func updateIcon() {
@@ -411,11 +443,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         for l in Lang.allCases { add(l.title, #selector(pickLanguage), on: choice == l.rawValue, value: l.rawValue) }
         add("Detect automatically", #selector(pickLanguage), on: choice == "auto", value: "auto")
         menu.addItem(.separator())
-        for (title, key) in [("Type while I talk", "live"), ("Stop by itself when I finish talking", "autoStop"),
-                             ("Remove “um” and “uh”", "fillers"),
-                             ("Spoken commands: “scratch that”, “new line”", "commands"), ("Learn from words I fix", "learn"), ("Use the mic (F5) key", "micKey")] {
-            add(title, #selector(toggle), on: prefs.bool(forKey: key), value: key)
-        }
+        for (title, key) in Self.switches { add(title, #selector(toggle), on: prefs.bool(forKey: key), value: key) }
         add("Open at login", #selector(toggleLogin), on: SMAppService.mainApp.status == .enabled)
         menu.addItem(.separator())
         if !recent.isEmpty {
@@ -425,6 +453,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             i.submenu = sub
             menu.addItem(i)
         }
+        add("Open Tote…", #selector(showSettings))
         add("My names and words…", #selector(editWords))
         add("Words Tote learned…", #selector(editCorrections))
         add("Transcribe an audio file…", #selector(transcribeFile))
@@ -432,14 +461,17 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         add("Quit Tote", #selector(quit))
     }
 
-    @objc private func pickLanguage(_ sender: NSMenuItem) {
-        prefs.set(sender.representedObject, forKey: "language")
+    @objc private func pickLanguage(_ sender: NSMenuItem) { setLanguage(sender.representedObject as! String) }
+
+    private func setLanguage(_ code: String) {
+        prefs.set(code, forKey: "language")
         let lang = liveLang
         engine.queue.async { [engine] in _ = try? engine.model(lang) }
     }
 
-    @objc private func toggle(_ sender: NSMenuItem) {
-        let key = sender.representedObject as! String
+    @objc private func toggle(_ sender: NSMenuItem) { flip(sender.representedObject as! String) }
+
+    private func flip(_ key: String) {
         prefs.set(!prefs.bool(forKey: key), forKey: key)
         if key == "micKey" { MicKey.set(prefs.bool(forKey: key)) }
     }
