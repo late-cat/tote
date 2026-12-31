@@ -60,14 +60,24 @@ enum Corrections {
                 at = text.index(after: at)
                 continue
             }
-            let end = text[at...].firstIndex { !isPart($0) } ?? text.endIndex
-            let word = String(text[at..<end])
+            var end = text[at...].firstIndex { !isPart($0) } ?? text.endIndex
+            var word = String(text[at..<end])
+            // The longest known phrase wins: "hot sapp" before "hot".
+            var next = end, phrase = word
+            for _ in 0..<2 {
+                guard next < text.endIndex, text[next] == " " else { break }
+                let start = text.index(after: next)
+                next = text[start...].firstIndex { !isPart($0) } ?? text.endIndex
+                guard next > start else { break }
+                phrase += " " + text[start..<next]
+                if map[phrase.lowercased()] != nil { word = phrase; end = next }
+            }
             if let meant = map[word.lowercased()] {
                 let stops: Set<Character> = [".", "!", "?", "\n", "।"]
                 let from = out.lastIndex(where: stops.contains).map { out.index(after: $0) } ?? out.startIndex
                 let to = text[end...].firstIndex(where: stops.contains).map { text.index(after: $0) } ?? text.endIndex
                 let sentence = (out[from...] + "____" + text[end..<to]).trimmingCharacters(in: .whitespacesAndNewlines)
-                let pick = choose?(sentence, word.lowercased(), meant) ?? meant
+                let pick = word.contains(" ") ? meant : choose?(sentence, word.lowercased(), meant) ?? meant
                 out += word.first?.isUppercase == true ? pick.prefix(1).uppercased() + pick.dropFirst() : pick
             } else { out += word }
             at = end
@@ -83,7 +93,7 @@ enum Corrections {
         out off over get got give make made take see say said tell come came went like want need know think use yes
         """.split(whereSeparator: \.isWhitespace).map(String.init))
 
-    /// The one word that was replaced by a similar one between two versions of a text, if that is all that changed.
+    /// The one word (or two, run together or split) that was replaced by a similar one between two versions of a text, if that is all that changed.
     static func learn(from old: String, to new: String) -> (heard: String, meant: String)? {
         func words(_ s: String) -> [String] {
             s.split(whereSeparator: \.isWhitespace).map { $0.trimmingCharacters(in: .punctuationCharacters) }.filter { !$0.isEmpty }
@@ -91,6 +101,13 @@ enum Corrections {
         var a = words(old)[...], b = words(new)[...]
         while let x = a.first, let y = b.first, x.lowercased() == y.lowercased() { a.removeFirst(); b.removeFirst() }
         while let x = a.last, let y = b.last, x.lowercased() == y.lowercased() { a.removeLast(); b.removeLast() }
+        if a.count + b.count > 2, (1...2).contains(a.count), (1...2).contains(b.count) {
+            // "hot sapp" for "WhatsApp": must sound nearly the same when run together.
+            let h = a.joined().lowercased(), m = b.joined().lowercased()
+            guard h.count >= 5, m.count >= 5, !a.allSatisfy({ everyday.contains($0.lowercased()) }), h.allSatisfy(\.isLetter),
+                  !h.hasPrefix(m), !m.hasPrefix(h) || h == m, distance(Array(h), Array(m)) * 3 <= max(h.count, m.count) else { return nil }
+            return (a.joined(separator: " ").lowercased(), b.joined(separator: " "))
+        }
         guard a.count == 1, b.count == 1, let heard = a.first, let meant = b.first else { return nil }
         let h = heard.lowercased(), m = meant.lowercased()
         // Everyday little words and mere endings (want, wants) are changes of mind, not mishearings.
