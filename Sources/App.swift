@@ -20,6 +20,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var box = FocusedBox()
     private var warmedUp = false
     private var learned: (heard: String, meant: String)?
+    private var fixes: (watcher: FixWatcher, timer: Timer)?
     private var inputMonitor: Any?
     private var appObserver: NSObjectProtocol?
     private var asked: Set<String> = [] // apps Tote asked access for since it was opened
@@ -107,6 +108,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")!)
             return
         }
+        endWatchingFixes()
         take += 1
         let id = take
         live = ""
@@ -211,6 +213,35 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
+    /// Keeps an eye on the box after a dictation, to learn from words fixed there.
+    private func watchFixes(_ spoken: String, base: String? = nil) {
+        endWatchingFixes()
+        guard prefs.bool(forKey: "learn"), let read = Focus.reader() else { return }
+        let watcher = FixWatcher(spoken: spoken, base: base)
+        // The first look comes after half a second, when the app has taken in the last keys.
+        fixes = (watcher, .scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
+            guard let self else { return }
+            let found = watcher.look(read())
+            if watcher.over { self.endWatchingFixes() }
+            self.keep(found)
+            guard self.state == .idle, let last = found.last else { return }
+            self.bar.learned(last.heard, last.meant) { Corrections.remove(last.heard) }
+        })
+    }
+
+    private func endWatchingFixes() {
+        guard let (watcher, timer) = fixes else { return }
+        fixes = nil
+        timer.invalidate()
+        keep(watcher.finish())
+    }
+
+    private func keep(_ found: [(heard: String, meant: String)]) {
+        guard !found.isEmpty, prefs.bool(forKey: "learn") else { return }
+        for (heard, meant) in found { Corrections.add(heard, meant) }
+        Log.write("learned \(found.count) after the end")
+    }
+
     private func stopTyping() {
         stopWatching()
         typer = nil
@@ -266,6 +297,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if state == .finishing { engine = Self.newEngine() } // the old one may be busy or stuck
         else { engine.queue.async { [engine] in engine.endLive() } }
         let text = polish(live, liveLang), typed = typer?.started == true
+        if typed { watchFixes(text, base: typer?.beforeEdit) }
         live = ""
         stopTyping()
         leaveRecording(.idle)
@@ -363,6 +395,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             switch outcome {
             case .done:
                 Log.write("end: typed live")
+                watchFixes(live + " " + text)
                 if box.unsure { bar.result(text, seconds: 8) }
                 else if let (heard, meant) = learned { bar.learned(heard, meant) { Corrections.remove(heard) } }
                 else { bar.hide() }
@@ -377,7 +410,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             switch Focus.current() {
             case .textBox:
                 let box = FocusedBox()
-                if box.replace("", with: Focus.needsSpace() ? " " + text : text), !box.unsure { bar.hide() }
+                if box.replace("", with: Focus.needsSpace() ? " " + text : text), !box.unsure { bar.hide(); watchFixes(text) }
                 else { bar.result(text) }
             case .unknown: // perhaps a text box: try, but keep the words on screen in case it was not
                 _ = FocusedBox().replace("", with: text)

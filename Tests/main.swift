@@ -52,6 +52,29 @@ do { let (f, t) = make(); run(t, "take this", 1); f.text = ""; run(t, "take this
 do { let (f, t) = make(); run(t, "one two", 1); f.edit("one two", cursor: 0); f.selected = 3; run(t, "one two three", 5); check("never types over a selection", f.text, "one two") }
 Corrections.add("odds", "words"); check("applies", Corrections.apply("Odds, and odds! Oddset"), "Words, and words! Oddset"); Corrections.add("hot sapp", "WhatsApp"); check("phrase", Corrections.apply("Hot sapp, hot tea and my hot sapp."), "WhatsApp, hot tea and my WhatsApp."); Corrections.remove("odds"); check("undo", Corrections.apply("odds"), "odds")
 for (a, b, want) in [("I want tea", "I wants tea", "nil"), ("meet the team", "meet a team", "nil"), ("call Rohit now", "call Mohit now", "rohit>Mohit"), ("nice table here", "nice elephant here", "nil"), ("a b c", "a b c d", "nil"), ("It is odd now", "It is word now", "odd>word"), ("my arts are", "my words are", "arts>words"), ("send them now", "send then now", "nil"), ("open hot sapp now", "open WhatsApp now", "hot sapp>WhatsApp"), ("a big house here", "a bigger garden here", "nil"), ("we go home", "we go to home", "nil")] { check("learn \(a)", Corrections.learn(from: a, to: b).map { "\($0.heard)>\($0.meant)" } ?? "nil", want) }
+func fixes(_ base: String?, _ spoken: String, _ steps: [(String?, Double)]) -> String {
+  let w = FixWatcher(spoken: spoken, base: base, now: { clock }); var got: [String] = []
+  for (text, seconds) in steps { for _ in 0..<Int(seconds / 0.5) { clock += 0.5; got += w.look(text).map { "\($0.heard)>\($0.meant)" } } }
+  return got.joined(separator: " ") + (w.over ? " over" : "")
+}
+for (a, b, want) in [("I go on with my orc after that", "I go on with my work", "orc>work"), ("I go on with my orc after that", "I go on with my work and then", "orc>work"),
+  ("please open hot sapp for me now", "please open WhatsApp", "hot sapp>WhatsApp"), ("I will come home after that", "I will", ""), ("we should buy tea and then go", "we should buy coffee", "")] {
+  check("deleted back: \(b)", Corrections.learnAll(from: a, to: b).map { "\($0.heard)>\($0.meant)" }.joined(separator: " "), want)
+}
+do { let (f, t) = make(); var got = ""; t.onLearn = { got += "\($0)>\($1)" }
+  let talk = "I go on with my orc after that"; run(t, talk, 1); f.text = "I go on with my orc"; run(t, talk + " and", 1); f.text = "I go on with my "; run(t, talk + " and then", 2.5)
+  f.text = "I go on with my work"; run(t, talk + " and then I stop", 3); _ = t.finish(final: "ZZZ", live: talk + " and then I stop.")
+  check("delete back, retype, talk on", "\(got) | \(f.text)", "orc>work | I go on with my work and then I stop.") }
+let said = "open hot sapp and find the odd here"
+check("fix after the end", fixes(nil, said, [(said, 2), ("open hot sapp and find the wo here", 1), ("open hot sapp and find the word here", 4)]), "odd>word")
+check("two fixes at once", fixes(nil, said, [(said, 2), ("open WhatsApp and find the word here", 4)]), "hot sapp>WhatsApp odd>word")
+check("fix, then sent", fixes(nil, said, [(said, 2), ("open hot sapp and find the word here", 1), ("", 1)]), "odd>word over")
+check("sent without a fix, new message", fixes(nil, said, [(said, 2), ("", 1), ("open hot sapp and find the word here", 5)]), " over")
+check("own words are not mishearings", fixes(nil, said, [("my hause. " + said, 2), ("my house. " + said, 4)]), "")
+check("typing on is not a fix", fixes(nil, said, [(said, 2), (said + " and now some more words of mine", 4)]), "")
+check("edit begun before the stop", fixes(said, said, [("open hot sapp and find the word here", 4)]), "odd>word")
+check("another text", fixes(nil, said, [(said, 2), ("completely different things were written in this old place", 4)]), "")
+check("ends by itself", fixes(nil, said, [(said, 95)]), " over")
 try? FileManager.default.removeItem(at: Corrections.file)
 // Real key events into a real text view of this process.
 let app = NSApplication.shared; app.setActivationPolicy(.accessory)

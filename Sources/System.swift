@@ -157,6 +157,12 @@ extension Focus {
         return value as? String
     }
 
+    /// Reads the remembered box, also after it has been released.
+    static func reader() -> (() -> String?)? {
+        guard let p = pinned else { return nil }
+        return { p.app.isTerminated || !Access.allowed(p.app) ? nil : text(p.element) }
+    }
+
     private static func selection(_ element: AXUIElement) -> CFRange? {
         var ref: CFTypeRef?, range = CFRange()
         guard AXUIElementCopyAttributeValue(element, kAXSelectedTextRangeAttribute as CFString, &ref) == .success,

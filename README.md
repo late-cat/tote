@@ -5,7 +5,7 @@
 - **Live:** words appear in the text box while you speak, and are corrected as you go
 - **Private:** everything runs on the Mac, with no account, limits or network
 - **Three languages:** English, Hindi and Bengali
-- **Learns:** fix a misheard word once and Tote remembers it
+- **Learns:** fix a misheard word once, while dictating or just after, and Tote remembers it
 
 Speech recognition is [tinyasr](https://github.com/dkaraush/tinyasr) (Apache-2.0).
 
@@ -35,7 +35,7 @@ Opening Tote shows its settings. Close the window and it keeps running in the me
 
 - Words go to the box where you started, even if you switch to another app.
 - Edit the text while dictating: Tote waits, then carries on at the end.
-- Fix a misheard word by hand and Tote remembers it. When you finish, the language model built into macOS 26 and later (if Apple Intelligence is on) decides from the sentence which of the two words was meant. See *Words Tote learned…* in the menu.
+- Fix a misheard word by hand and Tote remembers it. It notices fixes in the same text box while you dictate and for up to 90 seconds after. When you finish, the language model built into macOS 26 and later (if Apple Intelligence is on) decides from the sentence which of the two words was meant. See *Words Tote learned…* in the menu.
 - In an app Tote may not type into, the words appear in the bar with a Copy button.
 - Hindi and Bengali appear a sentence at a time. *Detect automatically* types only at the end.
 

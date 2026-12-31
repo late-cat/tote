@@ -4,7 +4,7 @@ import Foundation
 enum Corrections {
     static var file = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("Tote/corrections.txt")
-    private static let header = "# heard = meant, one per line. Tote adds a line when you fix a word while dictating.\n"
+    private static let header = "# heard = meant, one per line. Tote adds a line when you fix a word while dictating or just after.\n"
     private static var cache: (date: Date?, map: [String: String]) = (nil, [:])
 
     private static func load() -> [String: String] {
@@ -114,6 +114,47 @@ enum Corrections {
         guard h.count >= 3, m.count >= 3, !everyday.contains(h), h.allSatisfy(\.isLetter), !h.hasPrefix(m), !m.hasPrefix(h),
               distance(Array(h), Array(m)) <= max(2, (max(h.count, m.count) * 3 + 4) / 5) else { return nil }
         return (h, meant)
+    }
+
+    /// Every word fixed between two versions of a text, however much was typed around them.
+    static func learnAll(from old: String, to new: String) -> [(heard: String, meant: String)] {
+        func words(_ s: String) -> [(plain: String, key: String)] {
+            s.split(whereSeparator: \.isWhitespace).map { $0.trimmingCharacters(in: .punctuationCharacters) }
+                .filter { !$0.isEmpty }.map { ($0, $0.lowercased()) }
+        }
+        var a = words(old)[...], b = words(new)[...]
+        let all = min(a.count, b.count), cut = a.count
+        while let x = a.first, let y = b.first, x.key == y.key { a.removeFirst(); b.removeFirst() }
+        while let x = a.last, let y = b.last, x.key == y.key { a.removeLast(); b.removeLast() }
+        guard !a.isEmpty, !b.isEmpty, a.count <= 600, b.count <= 600 else { return [] }
+        let x = Array(a), y = Array(b)
+        // The longest common run of words tells which ones stayed; what lies between them was changed.
+        var same = [[Int]](repeating: [Int](repeating: 0, count: y.count + 1), count: x.count + 1)
+        for i in x.indices.reversed() {
+            for j in y.indices.reversed() {
+                same[i][j] = x[i].key == y[j].key ? same[i + 1][j + 1] + 1 : max(same[i + 1][j], same[i][j + 1])
+            }
+        }
+        // Mostly different: rewritten, or another text altogether.
+        guard all <= 2 || (cut - x.count + same[0][0]) * 3 >= all else { return [] }
+        var found: [(heard: String, meant: String)] = [], from: [String] = [], to: [String] = [], i = 0, j = 0
+        let wrongCount = x.count
+        func close() {
+            if let x = from.first, let y = to.first {
+                if let fix = learn(from: from.joined(separator: " "), to: to.joined(separator: " ")) { found.append(fix) }
+                // Deleted back to the wrong word, so the good words after it went too: "my orc after that" became "my work".
+                else if from.count > 1, i == wrongCount, let fix = (from.count > 2 && to.count == 1 ? learn(from: x + " " + from[1], to: y) : nil) ?? learn(from: x, to: y) { found.append(fix) }
+            }
+            from = []
+            to = []
+        }
+        while i < x.count || j < y.count {
+            if i < x.count, j < y.count, x[i].key == y[j].key { close(); i += 1; j += 1 }
+            else if j == y.count || (i < x.count && same[i + 1][j] >= same[i][j + 1]) { from.append(x[i].plain); i += 1 }
+            else { to.append(y[j].plain); j += 1 }
+        }
+        close()
+        return found
     }
 
     private static func distance(_ a: [Character], _ b: [Character]) -> Int {

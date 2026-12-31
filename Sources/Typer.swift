@@ -103,7 +103,7 @@ final class LiveTyper {
         let changed = expected != nil && s.text != expected
         let need: Double
         if s.selected > 0 { need = 20 }                                                // about to be replaced
-        else if changed { need = s.text.count < (expected ?? "").count ? 2 : 1.2 }     // deleted: a new word may follow
+        else if changed { need = s.text.count < (expected ?? "").count ? 3 : 1.2 }     // deleted: a new word may follow
         else { need = home && !s.atEnd ? 4 : 0.8 }                                     // clicked somewhere to edit
         if quiet < need { return true }
         endWaiting(s)
@@ -113,7 +113,7 @@ final class LiveTyper {
     private func endWaiting(_ s: BoxState) {
         waiting = false
         guard let old = expected, home, Self.related(old, s.text) else { return }
-        if let (heard, meant) = Corrections.learn(from: old, to: s.text) { onLearn?(heard, meant) }
+        for (heard, meant) in Corrections.learnAll(from: old, to: s.text) { onLearn?(heard, meant) }
         if !s.atEnd || s.selected > 0 { box.moveToEnd() }
         expected = s.text
     }
@@ -209,6 +209,9 @@ final class LiveTyper {
         return .done
     }
 
+    /// The box as it was before an edit that is still going on.
+    var beforeEdit: String? { waiting && home ? expected : nil }
+
     /// Takes back what was typed, when that is safe.
     func cancel() {
         guard !typed.isEmpty, !appendOnly, typed.count <= 2000, box.isReady(), settledMatch() else { return }
@@ -234,6 +237,61 @@ final class LiveTyper {
             box.wait(0.06)
         }
         return false
+    }
+}
+
+/// Learns from words fixed after a dictation has ended, when most fixes are made.
+final class FixWatcher {
+    private let spoken: String
+    private let now: () -> Date
+    private let start: Date
+    private var base: String?
+    private var seen: String?
+    private var lastChange: Date
+    private var known: [String: String] = [:]
+    private(set) var over = false
+
+    /// `spoken`: what was dictated; fixes to other words in the box are not mishearings.
+    /// `base`: the box before any fix, or nil to take it from the first look.
+    init(spoken: String, base: String?, now: @escaping () -> Date = Date.init) {
+        self.spoken = Self.plain(spoken)
+        self.base = base
+        self.now = now
+        start = now()
+        lastChange = start
+    }
+
+    private static func plain(_ s: String) -> String {
+        " " + s.lowercased().split(whereSeparator: \.isWhitespace).map { $0.trimmingCharacters(in: .punctuationCharacters) }.joined(separator: " ") + " "
+    }
+
+    /// Call about twice a second with the text of the box. Returns newly learned words.
+    func look(_ text: String?) -> [(heard: String, meant: String)] {
+        guard !over else { return [] }
+        // Sent, closed, or too long to compare all the time.
+        guard let text, text.count < 20_000, !text.allSatisfy(\.isWhitespace) else { return finish() }
+        if base == nil { base = text }
+        if text != seen {
+            seen = text
+            lastChange = now()
+            return []
+        }
+        if now().timeIntervalSince(start) > 90 { return finish() }
+        return now().timeIntervalSince(lastChange) >= 2.5 ? learn() : []
+    }
+
+    /// The last chance to learn: the message was sent, or a new dictation begins.
+    func finish() -> [(heard: String, meant: String)] {
+        guard !over else { return [] }
+        over = true
+        return now().timeIntervalSince(lastChange) >= 0.4 ? learn() : [] // else possibly half a word
+    }
+
+    private func learn() -> [(heard: String, meant: String)] {
+        guard let base, let seen, seen != base else { return [] }
+        let new = Corrections.learnAll(from: base, to: seen).filter { known[$0.heard] != $0.meant && spoken.contains(" \($0.heard) ") }
+        for fix in new { known[fix.heard] = fix.meant }
+        return new
     }
 }
 
