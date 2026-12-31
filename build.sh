@@ -37,6 +37,8 @@ cat > "$app/Contents/Info.plist" <<'P'
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>LSUIElement</key><true/>
 <key>NSMicrophoneUsageDescription</key><string>Tote turns your speech into text on this Mac. Audio never leaves it.</string>
+  <!-- Return large freed blocks to macOS at once. Otherwise the memory of a long dictation stays with the app. -->
+  <key>LSEnvironment</key><dict><key>MallocLargeCache</key><string>0</string></dict>
 </dict></plist>
 P
 codesign --force --sign - "$app"
