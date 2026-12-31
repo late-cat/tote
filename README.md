@@ -194,6 +194,10 @@ Tote is made by [late-cat](https://github.com/late-cat) and stands on the work o
 - **[Whisper](https://github.com/openai/whisper)** by OpenAI: the basis of the language detector (MIT)
 - **[YODAS v3](https://huggingface.co/datasets/espnet/yodas3)** by ESPnet: the main training data of the speech models (CC BY 3.0)
 
-Their license texts are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Tote's own code has no open-source license yet.
+Their license texts are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 The animations are drawn, not screen recordings. The text in the first one is what Tote's engine produced for a sample voice.
+
+## License
+
+Copyright © 2026 late-cat. All rights reserved. Tote is free to download and use, but you may not copy, change, sell or republish it, or present it as your own work, without written permission. See [LICENSE](LICENSE).
