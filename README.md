@@ -2,6 +2,12 @@
 <h1 align="center">Tote</h1>
 <p align="center"><b>Free, private, offline dictation for the Mac.</b><br>Press F5, talk, and your words appear where you type.</p>
 <p align="center">
+  <a href="https://github.com/late-cat/tote/releases/latest/download/Tote.zip"><img src="https://img.shields.io/badge/Download_for_Mac-Tote.zip-0a7a4f?style=for-the-badge&logo=apple&logoColor=white" height="40" alt="Download Tote for Mac"></a>
+</p>
+<p align="center">
+  <a href="#install">How to install</a> · <a href="https://github.com/late-cat/tote/releases">All versions</a> · <a href="#build-it-yourself">Build it yourself</a>
+</p>
+<p align="center">
   <img src="https://img.shields.io/badge/macOS-14%2B-0a7a4f" alt="macOS 14 or later">
   <img src="https://img.shields.io/badge/Apple%20silicon-required-0a7a4f" alt="Apple silicon required">
   <img src="https://img.shields.io/badge/works-offline-0a7a4f" alt="Works offline">
@@ -20,16 +26,30 @@
 
 ## Install
 
-You need a Mac with Apple silicon (M1 or later) and macOS 14 or later. There is no ready-made download yet, so you build the app once with three commands.
+You need a Mac with Apple silicon (M1 or later) and macOS 14 or later.
 
-**1. Get the build tools.** Skip any you already have.
+1. **[Download Tote.zip](https://github.com/late-cat/tote/releases/latest/download/Tote.zip)** (about 110 MB) and double-click it to unzip.
+2. **Drag Tote** into your Applications folder.
+3. **Open it.** macOS blocks the first launch, because Tote is not notarized by Apple. Close the message, go to System Settings → Privacy & Security, scroll down and choose *Open Anyway*. This is needed only once.
+4. **Allow two things** when macOS asks:
+
+| Permission | Why |
+|---|---|
+| Microphone | To hear you |
+| Typing into an app (*Accessibility*) | To put the words in the text box. macOS 27.3 and later ask for each app separately, so allow only the ones you dictate in. |
+
+The speech models are inside the app, so there is nothing else to download.
+
+### Build it yourself
+
+You need Apple's command line tools and Rust. Skip any you already have.
 
 ```sh
-xcode-select --install                                           # Apple's command line tools
-curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh   # Rust
+xcode-select --install
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 ```
 
-**2. Build and install Tote.** Open a new Terminal window first, so it finds Rust. The first build downloads the speech engine and its models, about 110 MB.
+Then open a new Terminal window, so it finds Rust, and run:
 
 ```sh
 git clone https://github.com/late-cat/tote.git
@@ -37,12 +57,7 @@ cd tote
 ./build.sh --install
 ```
 
-**3. Open Tote** from Applications, and allow two things when macOS asks:
-
-| Permission | Why |
-|---|---|
-| Microphone | To hear you |
-| Typing into an app (*Accessibility*) | To put the words in the text box. macOS 27.3 and later ask for each app separately, so allow only the ones you dictate in. |
+The first build downloads the speech engine and its models, about 110 MB. An app you build yourself is not blocked at the first launch.
 
 ## Use
 
@@ -104,20 +119,11 @@ Choosing your language is more reliable than detecting it, and lets Tote type li
 |---|---|
 | The words only appear in the bar | Open System Settings → Privacy & Security → *System & App Protection Override* (called *Accessibility* before macOS 27.3) → Tote → *Choose Apps*, and allow the app. |
 | It stopped typing after a rebuild | macOS may treat each build as a new app. Remove Tote from that list and allow it again. |
+| macOS will not open Tote | Follow step 3 of [Install](#install). |
 | F5 does nothing | Use ⌃⌥D, and check that *Use the mic (F5) key* is on. |
 | "No sound came from the microphone" | Choose the right input in System Settings → Sound. |
 | It keeps getting a word wrong | [Teach it the word](#teach-it-a-word). |
 | Something else | `~/Library/Logs/Tote.log` shows what happened in each app. |
-
-### Share it with a friend
-
-The app is self-contained, so a friend with an Apple silicon Mac needs no build tools. Send it as a zip:
-
-```sh
-ditto -c -k --keepParent /Applications/Tote.app Tote.zip
-```
-
-Tote is not notarized by Apple, so macOS blocks the first launch. Try to open it once, then choose *Open Anyway* in System Settings → Privacy & Security.
 
 ### Uninstall
 
