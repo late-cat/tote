@@ -23,6 +23,7 @@ swiftc -O -swift-version 5 -target arm64-apple-macosx14.0 -import-objc-header So
 cp -R models "$app/Contents/Resources/models"
 cp Sources/Tote.icns "$app/Contents/Resources/"
 cp vendor/tinyasr/LICENSE "$app/Contents/Resources/tinyasr-LICENSE.txt"
+cp THIRD_PARTY_NOTICES.md "$app/Contents/Resources/"
 cat > "$app/Contents/Info.plist" <<'P'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
