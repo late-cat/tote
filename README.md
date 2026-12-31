@@ -4,14 +4,6 @@
 <p align="center">
   <a href="https://github.com/late-cat/tote/releases/latest/download/Tote.zip"><img src="https://img.shields.io/badge/Download_for_Mac-Tote.zip-0a7a4f?style=for-the-badge&logo=apple&logoColor=white" height="40" alt="Download Tote for Mac"></a>
 </p>
-<p align="center">
-  <a href="#install">How to install</a> · <a href="https://github.com/late-cat/tote/releases">All versions</a> · <a href="#build-it-yourself">Build it yourself</a>
-</p>
-<p align="center">
-  <img src="https://img.shields.io/badge/macOS-14%2B-0a7a4f" alt="macOS 14 or later">
-  <img src="https://img.shields.io/badge/Apple%20silicon-required-0a7a4f" alt="Apple silicon required">
-  <img src="https://img.shields.io/badge/works-offline-0a7a4f" alt="Works offline">
-</p>
 
 <p align="center"><img src="docs/demo.gif" width="760" alt="Press F5, talk while the words appear and correct themselves, then press F5 again to finish"></p>
 
@@ -21,8 +13,6 @@
 - **Tidy:** adds punctuation and removes "um" and "uh".
 - **Three languages:** English, Hindi and Bengali.
 - **Light:** does nothing until you press the key.
-
-[Install](#install) · [Use](#use) · [Languages](#languages) · [Troubleshooting](#troubleshooting) · [Privacy](#privacy) · [How it works](#how-it-works) · [Models](#models) · [Credits](#credits)
 
 ## Install
 
@@ -59,15 +49,18 @@ cd tote
 
 The first build downloads the speech engine and its models, about 110 MB. An app you build yourself is not blocked at the first launch.
 
+### Uninstall
+
+Quit Tote and drag it from Applications to the Trash. Your learned words stay in `~/Library/Application Support/Tote`, in case you install it again. Delete that folder to remove them too.
+
 ## Use
 
 1. Click in any text box.
-2. Press **F5** (the microphone key) and talk. Tote keeps listening until you stop it.
+2. Press **F5** (the microphone key) or ⌃⌥D, and talk. Tote keeps listening until you stop it.
 3. Press **F5** again. Tote listens to the whole recording once more and corrects the text.
 
 | To do this | Do that |
 |---|---|
-| Start or finish | F5, or ⌃⌥D |
 | Finish with the mouse | Click the bar |
 | Stop at once and keep the words | Click ✕ on the bar |
 | Cancel and take the words back | Esc |
@@ -101,7 +94,7 @@ If there is no text box, or Tote may not type into the app, the words appear in 
 
 <p align="center"><img src="docs/settings.png" width="460" alt="Tote's settings: language, live typing, automatic stop, filler words, spoken commands, learning, the F5 key and opening at login"></p>
 
-Open Tote from Applications to see its settings. Close the window and it keeps running in the menu bar. The same menu can transcribe an audio file to text.
+Open Tote from Applications to see its settings. Close the window and it keeps running in the menu bar, where its menu can also transcribe an audio file.
 
 ## Languages
 
@@ -119,15 +112,9 @@ Choosing your language is more reliable than detecting it, and lets Tote type li
 |---|---|
 | The words only appear in the bar | Open System Settings → Privacy & Security → *System & App Protection Override* (called *Accessibility* before macOS 27.3) → Tote → *Choose Apps*, and allow the app. |
 | It stopped typing after a rebuild | macOS may treat each build as a new app. Remove Tote from that list and allow it again. |
-| macOS will not open Tote | Follow step 3 of [Install](#install). |
 | F5 does nothing | Use ⌃⌥D, and check that *Use the mic (F5) key* is on. |
 | "No sound came from the microphone" | Choose the right input in System Settings → Sound. |
-| It keeps getting a word wrong | [Teach it the word](#teach-it-a-word). |
 | Something else | `~/Library/Logs/Tote.log` shows what happened in each app. |
-
-### Uninstall
-
-Quit Tote and drag it from Applications to the Trash. Your learned words stay in `~/Library/Application Support/Tote`, in case you install it again. Delete that folder to remove them too.
 
 ## Privacy
 
@@ -150,25 +137,23 @@ flowchart LR
   learned -.-> fix
 ```
 
-1. **While you talk,** the engine turns audio into text in small steps and revises it as it hears more. Tote types the changes and deletes only what it typed itself.
-2. **When you finish,** a slower and more accurate pass goes over the whole recording. If you edited the text meanwhile, Tote keeps your version instead.
-3. **Learned words** are applied to both, and at the end each doubtful one is judged by its sentence.
+Live recognition works in small steps and revises itself as it hears more. The accurate pass is slower, but hears each sentence in full. Tote deletes only what it typed itself, so if you edited the text while talking, it keeps your version and skips the final rewrite.
 
 Measured on an M4 Mac with macOS 27.3: no CPU use when idle, about 60 MB of memory after launch, and about 1 second for the final pass over 2 minutes of speech. While listening it uses part of one CPU core.
 
 ### Models
 
-Everything runs on the CPU, and only the language in use is loaded.
+All but Apple's come with [tinyasr](#credits) and run on the CPU.
 
-| Model | Job | Size | From |
-|---|---|---|---|
-| `en-ru-uk` | English speech | 38 MB | tinyasr |
-| `hi-mr-ur` | Hindi speech | 43 MB | tinyasr |
-| `bn` | Bengali speech | 40 MB | tinyasr |
-| `tinylid` | Detects the language; built on the Whisper tiny encoder | 4 MB | tinyasr |
-| `tinypar` | Splits long text into paragraphs | 1 MB | tinyasr |
-| Silero VAD | Tells speech from silence and noise | 2 MB | Silero Team |
-| Apple's on-device model | Picks between a heard and a learned word | Part of macOS 26 and later | Apple |
+| Model | Job | Size |
+|---|---|---|
+| `en-ru-uk` | English speech | 38 MB |
+| `hi-mr-ur` | Hindi speech | 43 MB |
+| `bn` | Bengali speech | 40 MB |
+| `tinylid` | Detects the language | 4 MB |
+| `tinypar` | Splits long text into paragraphs | 1 MB |
+| Silero VAD | Tells speech from silence and noise | 2 MB |
+| Apple's on-device model | Picks between a heard and a learned word | Part of macOS 26 and later |
 
 The speech models are Zipformer networks compressed to 4 bits. These are the word error rates tinyasr [publishes](https://github.com/dkaraush/tinyasr#models) on the FLEURS test set, where lower is better:
 
