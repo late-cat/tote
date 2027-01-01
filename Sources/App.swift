@@ -421,10 +421,11 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             switch Focus.current() {
             case .textBox:
                 let box = FocusedBox()
-                if box.replace("", with: Focus.needsSpace() ? " " + text : text), !box.unsure { bar.hide(); watchFixes(text) }
+                if box.replace("", with: box.needsSpace() ? " " + text : text), !box.unsure { bar.hide(); watchFixes(text) }
                 else { bar.result(text) }
             case .unknown: // perhaps a text box: try, but keep the words on screen in case it was not
-                _ = FocusedBox().replace("", with: text)
+                let box = FocusedBox()
+                _ = box.replace("", with: box.needsSpace() ? " " + text : text)
                 bar.result(text, seconds: 20)
             case .nothing:
                 bar.result(text)

@@ -354,8 +354,12 @@ final class FocusedBox: TextBox {
         let app = away ? id + " (in the background)" : id // may need another route
         defer { if blind, let box = Focus.element() { Self.blindEnd = (box, Keyboard.presses) } }
         if let route = Self.routes[app] {
-            guard !checked, !blind, old.isEmpty, let was = Focus.snapshot() else { return perform(route, old, new) }
+            guard !checked, !blind, old.isEmpty else { return perform(route, old, new) }
             checked = true
+            guard let was = Focus.snapshot() else {
+                if Focus.isInWebPage { goBlind(app) }
+                return perform(route, old, new)
+            }
             guard perform(route, old, new) else { return false }
             if !changed(from: was), Focus.looksEmpty { goBlind(app) }
             return true
@@ -400,7 +404,6 @@ final class FocusedBox: TextBox {
     private func goBlind(_ app: String) {
         Log.write("  \(app): the box does not show its text, typing on without reading it")
         blind = true
-        unsure = true
     }
 
     private func perform(_ route: Route, _ old: String, _ new: String) -> Bool {

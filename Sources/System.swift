@@ -145,6 +145,21 @@ enum Focus {
         return element().map(kind) ?? .unknown
     }
 
+    /// Web editors without a proper role. Google Docs catches the keys in a hidden box that calls itself a group.
+    private static func isEditable(_ element: AXUIElement) -> Bool {
+        var value: CFTypeRef?
+        for name in ["AXEditableAncestor", "AXHighestEditableAncestor"]
+        where AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success && value != nil { return true }
+        var e = element
+        for _ in 0..<60 {
+            if AXUIElementCopyAttributeValue(e, "AXURL" as CFString, &value) == .success, let url = value as? URL,
+               url.host == "docs.google.com" { return true }
+            guard AXUIElementCopyAttributeValue(e, kAXParentAttribute as CFString, &value) == .success, let value else { return false }
+            e = value as! AXUIElement
+        }
+        return false
+    }
+
     private static func kind(_ element: AXUIElement) -> Focus {
         var roleRef: CFTypeRef?
         AXUIElementCopyAttributeValue(element, kAXRoleAttribute as CFString, &roleRef)
@@ -156,6 +171,7 @@ enum Focus {
         var settable: DarwinBoolean = false
         if AXUIElementIsAttributeSettable(element, kAXSelectedTextAttribute as CFString, &settable) == .success,
            settable.boolValue { return .textBox }
+        if role == "AXGroup", isEditable(element) { return .textBox }
         // Web pages and custom-drawn apps are often vague about what is focused.
         return ["", "AXWebArea", "AXGroup", "AXUnknown", "AXWindow", "AXScrollArea"].contains(role) ? .unknown : .nothing
     }
