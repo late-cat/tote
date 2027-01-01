@@ -20,6 +20,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var box = FocusedBox()
     private var warmedUp = false
     private var learned: (heard: String, meant: String)?
+    private var keysSeen: UInt32 = 0
     private var fixes: (watcher: FixWatcher, timer: Timer)?
     private var inputMonitor: Any?
     private var appObserver: NSObjectProtocol?
@@ -117,6 +118,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         learned = nil
         warmedUp = false
         startedAt = Date()
+        keysSeen = Keyboard.presses
         Focus.release()
         Focus.wakeFrontApp()
         Focus.pin()
@@ -261,6 +263,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             warmedUp = true
             DispatchQueue.global().async { Chooser.warmUp() }
         }
+        noticeKeys(allowing: 0)
         if let typer, !away {
             var text = live
             while text.hasSuffix(".."), text.hasSuffix(".") { text.removeLast() } // "..." only means: still talking
@@ -280,7 +283,15 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         else if Date().timeIntervalSince(startedAt) > 2 * 3600 { finish() } // forgotten: memory grows by about 230 MB an hour
     }
 
+    /// Tells the typer when the user pressed keys. `allowing`: the one that ends the dictation.
+    private func noticeKeys(allowing n: UInt32) {
+        let now = Keyboard.presses
+        if now &- keysSeen > n { typer?.userActed() }
+        keysSeen = now
+    }
+
     private func leaveRecording(_ next: State) {
+        noticeKeys(allowing: 1)
         ticker?.invalidate()
         keys.unregister(3)
         state = next

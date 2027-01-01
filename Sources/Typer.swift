@@ -311,13 +311,23 @@ final class FocusedBox: TextBox {
     /// The app takes no text in the background: its words wait until it is in front again.
     private var holdsAway = false
     private let testPost: ((CGEvent) -> Void)?
+    /// A box that takes text but never shows it, such as Google Docs, which draws its page itself.
+    private(set) var blind = false
+    private var checked = false
+    private static var blindEnd: (box: AXUIElement, keys: UInt32)? // where the last words went into such a box
 
     init(post: ((CGEvent) -> Void)? = nil) { testPost = post }
 
     func isReady() -> Bool { Focus.isReady() && !(Focus.isAway && holdsAway) }
-    var seesUser: Bool { CGPreflightListenEventAccess() }
-    func needsSpace() -> Bool { Focus.needsSpace() }
-    func state() -> BoxState? { Focus.state() }
+    /// The keyboard counter tells; only keys sent through the whole system would be counted with the user's.
+    var seesUser: Bool { CGPreflightListenEventAccess() || Self.routes[Focus.app?.bundleIdentifier ?? ""] == .appKeys }
+    func needsSpace() -> Bool {
+        if blind { return true }
+        // Nothing but the keys to stop and start again since the last words went in here.
+        if let last = Self.blindEnd, let box = Focus.element(), CFEqual(last.box, box) { return Keyboard.presses &- last.keys <= 2 }
+        return Focus.needsSpace()
+    }
+    func state() -> BoxState? { blind ? nil : Focus.state() }
 
     func moveToEnd() {
         Focus.moveToEnd()
@@ -334,7 +344,7 @@ final class FocusedBox: TextBox {
         if state()?.atEnd != true { Log.write("  \(app.bundleIdentifier ?? "-"): could not go back to the end") }
     }
 
-    func before(_ n: Int) -> String? { Focus.before(n) }
+    func before(_ n: Int) -> String? { blind ? nil : Focus.before(n) }
     func wait(_ seconds: Double) { Thread.sleep(forTimeInterval: seconds) }
 
     func replace(_ old: String, with new: String) -> Bool {
@@ -342,7 +352,14 @@ final class FocusedBox: TextBox {
         guard let id = Focus.app?.bundleIdentifier else { return false }
         let away = Focus.isAway
         let app = away ? id + " (in the background)" : id // may need another route
-        if let route = Self.routes[app] { return perform(route, old, new) }
+        defer { if blind, let box = Focus.element() { Self.blindEnd = (box, Keyboard.presses) } }
+        if let route = Self.routes[app] {
+            guard !checked, !blind, old.isEmpty, let was = Focus.snapshot() else { return perform(route, old, new) }
+            checked = true
+            guard perform(route, old, new) else { return false }
+            if !changed(from: was), Focus.looksEmpty { goBlind(app) }
+            return true
+        }
         for route in Route.allCases where route != .keys || CGPreflightPostEventAccess() {
             let was = Focus.snapshot()
             guard perform(route, old, new) else {
@@ -354,18 +371,36 @@ final class FocusedBox: TextBox {
                 unsure = true
                 return true
             }
-            for _ in 0..<12 {
-                wait(0.05)
-                if Focus.snapshot() != was {
-                    Log.write("  \(app): \(route) works")
-                    Self.routes[app] = route
-                    return true
-                }
+            if changed(from: was) {
+                Log.write("  \(app): \(route) works")
+                Self.routes[app] = route
+                checked = true
+                return true
+            }
+            // Trying the other routes as well could write the words twice.
+            if route == .appKeys, Focus.isInWebPage, Focus.looksEmpty {
+                Self.routes[app] = route
+                goBlind(app)
+                return true
             }
             Log.write("  \(app): \(route) had no effect")
         }
         if away { holdsAway = true }
         return false
+    }
+
+    private func changed(from was: String) -> Bool {
+        for _ in 0..<12 {
+            wait(0.05)
+            if Focus.snapshot() != was { return true }
+        }
+        return false
+    }
+
+    private func goBlind(_ app: String) {
+        Log.write("  \(app): the box does not show its text, typing on without reading it")
+        blind = true
+        unsure = true
     }
 
     private func perform(_ route: Route, _ old: String, _ new: String) -> Bool {
@@ -392,9 +427,10 @@ final class FocusedBox: TextBox {
 
     private func type(_ s: String, _ post: (CGEvent) -> Void) {
         var chunk: [UInt16] = []
+        let most = Focus.isInWebPage ? 1 : 16 // pages that handle keys themselves expect one letter at a time
         for c in s {
             let units = Array(String(c).utf16)
-            if chunk.count + units.count > 16 { press(0, chunk, post); chunk = [] } // one event carries about 20 units
+            if !chunk.isEmpty, chunk.count + units.count > most { press(0, chunk, post); chunk = [] } // one event carries about 20 units
             chunk += units
         }
         if !chunk.isEmpty { press(0, chunk, post) }

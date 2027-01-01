@@ -73,14 +73,25 @@ enum Access {
     }
 }
 
+/// Counts the keys pressed on the keyboard, not which ones. Needs no permission, and leaves out Tote's own typing.
+enum Keyboard {
+    static var presses: UInt32 { CGEventSource.counterForEventType(.hidSystemState, eventType: .keyDown) }
+}
+
 enum Focus {
     case textBox, nothing, unknown
 
-    /// Electron apps (VS Code, Slack...) describe their text boxes only once asked to.
+    /// Electron apps (VS Code, Slack...) and browsers describe their text boxes only once asked to.
     static func wakeFrontApp() {
         guard Access.allowed(), let app = NSWorkspace.shared.frontmostApplication else { return }
-        AXUIElementSetAttributeValue(AXUIElementCreateApplication(app.processIdentifier),
-                                     "AXManualAccessibility" as CFString, kCFBooleanTrue)
+        let root = AXUIElementCreateApplication(app.processIdentifier)
+        AXUIElementSetMessagingTimeout(root, 0.3)
+        let known = AXUIElementSetAttributeValue(root, "AXManualAccessibility" as CFString, kCFBooleanTrue) == .success
+        // Chrome and its relatives listen only to this one, and need a second or two. Other apps may misplace
+        // their windows because of it, so it is only for those that show nothing otherwise.
+        if !known, focused(in: app) == nil {
+            AXUIElementSetAttributeValue(root, "AXEnhancedUserInterface" as CFString, kCFBooleanTrue)
+        }
     }
 
     /// The box a dictation began in. All words go there, whatever is in front meanwhile.
@@ -173,6 +184,25 @@ extension Focus {
     static func state() -> BoxState? {
         guard let element = element(), let text = text(element), let at = selection(element) else { return nil }
         return BoxState(text: text, cursor: at.location, selected: at.length)
+    }
+
+    /// Nothing to read in the box, although something may have been typed.
+    static var looksEmpty: Bool {
+        guard let element = element() else { return true }
+        return (text(element) ?? "").allSatisfy { $0.isWhitespace || $0 == "\u{200b}" || $0 == "\u{feff}" }
+    }
+
+    /// Whether the box is part of a web page.
+    static var isInWebPage: Bool {
+        guard var e = element() else { return false }
+        for _ in 0..<60 {
+            var role: CFTypeRef?, up: CFTypeRef?
+            AXUIElementCopyAttributeValue(e, kAXRoleAttribute as CFString, &role)
+            if role as? String == "AXWebArea" { return true }
+            guard AXUIElementCopyAttributeValue(e, kAXParentAttribute as CFString, &up) == .success, let up else { return false }
+            e = up as! AXUIElement
+        }
+        return false
     }
 
     static func moveToEnd() {
